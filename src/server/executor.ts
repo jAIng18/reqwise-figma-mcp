@@ -125,6 +125,29 @@ const METHOD_TO_OP: Record<string, AnyOperation> = {
   setReactions: "set_reactions",
   // Put a drawn diagram's arrows back on its boxes after they were moved.
   reflowDiagram: "reflow_diagram",
+  // Components and instances.
+  findComponent: "find_component",
+  findOrCreateComponent: "find_or_create_component",
+  instantiate: "instantiate",
+  componentize: "componentize",
+  createVariants: "create_variants",
+  arrangeComponentSet: "arrange_component_set",
+  setComponentDescription: "set_component_description",
+  addComponentProperty: "add_component_property",
+  editComponentProperty: "edit_component_property",
+  deleteComponentProperty: "delete_component_property",
+  setInstanceProperties: "set_instance_properties",
+  setProperties: "set_instance_properties",
+  getInstanceOverrides: "get_instance_overrides",
+  setInstanceOverrides: "set_instance_overrides",
+  resetInstanceOverrides: "reset_instance_overrides",
+  exposeNestedInstance: "expose_nested_instance",
+  detachInstance: "detach_instance",
+  // Quality audits.
+  a11yAudit: "a11y_audit",
+  responsiveAudit: "responsive_audit",
+  auditDesignSystem: "audit_design_system",
+  applyDesignSystem: "apply_design_system",
   // read ops usable from write code
   readSelection: "read_selection",
   getNodeById: "get_node",
@@ -1424,6 +1447,88 @@ function argsToParams(op: AnyOperation, args: unknown[]): Record<string, unknown
     case "set_reactions":
       // setReactions(nodeId, reactions) → {nodeId, reactions}.
       return { nodeId: first, reactions: second };
+    case "find_component":
+      // findComponent("Button") or findComponent({ name | query | key, exact?, limit? }).
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { name: first, ...(isObj(second) ? (second as object) : {}) };
+    case "find_or_create_component":
+      // findOrCreateComponent("Button", spec) or findOrCreateComponent({ name, ...spec }).
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { ...(isObj(second) ? (second as object) : {}), name: first };
+    case "instantiate": {
+      // instantiate(idOrName, { parentId, properties, x, y }) or instantiate({ componentId | name | key, ... }).
+      // A string that looks like a node id ("12:34") is an id; anything else is a name.
+      if (isObj(first)) return first as Record<string, unknown>;
+      const rest = isObj(second) ? (second as Record<string, unknown>) : {};
+      return typeof first === "string" && !/^I?\d+:\d+(;\d+:\d+)*$/.test(first)
+        ? { ...rest, name: first }
+        : { ...rest, componentId: first };
+    }
+    case "create_variants":
+      // createVariants([idA, idB], opts) | createVariants(baseId, { variants }) | createVariants({ ... }).
+      if (Array.isArray(first)) return { ...(isObj(second) ? (second as object) : {}), componentIds: first };
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { nodeId: first, ...(Array.isArray(second) ? { variants: second } : isObj(second) ? (second as object) : {}) };
+    case "set_component_description":
+      // setComponentDescription(nodeId, "text") or (nodeId, { description, link }).
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { nodeId: first, ...(isObj(second) ? (second as object) : { description: second }) };
+    case "edit_component_property":
+      // editComponentProperty(nodeId, "Label", { newName, defaultValue }).
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : isObj(second)
+          ? { nodeId: first, ...(second as object) }
+          : { nodeId: first, property: second, ...(isObj(args[2]) ? (args[2] as object) : {}) };
+    case "delete_component_property":
+      // deleteComponentProperty(nodeId, "Label").
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : isObj(second)
+          ? { nodeId: first, ...(second as object) }
+          : { nodeId: first, property: second };
+    case "set_instance_properties":
+      // setInstanceProperties(nodeId, { State: "Hover" }) — the bag IS the properties.
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { nodeId: first, properties: second };
+    case "set_instance_overrides":
+      // setInstanceOverrides(targetIdOrIds, sourceIdOrSummary).
+      if (isObj(first)) return first as Record<string, unknown>;
+      return {
+        ...(Array.isArray(first) ? { targetIds: first } : { nodeId: first }),
+        ...(typeof second === "string" ? { sourceId: second } : isObj(second) ? { overrides: second } : {}),
+      };
+    case "expose_nested_instance":
+      // exposeNestedInstance(nodeId, false) to un-expose.
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { nodeId: first, ...(typeof second === "boolean" ? { exposed: second } : isObj(second) ? (second as object) : {}) };
+    case "responsive_audit":
+      // responsiveAudit(nodeId, [375, 768]) or responsiveAudit(nodeId, { widths, keep }).
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { nodeId: first, ...(Array.isArray(second) ? { widths: second } : isObj(second) ? (second as object) : {}) };
+    case "a11y_audit":
+    case "audit_design_system":
+      // nodeId is optional (defaults to the selection, then the page).
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { ...(first === undefined ? {} : { nodeId: first }), ...(isObj(second) ? (second as object) : {}) };
+    case "apply_design_system":
+    case "componentize":
+    case "arrange_component_set":
+    case "add_component_property":
+    case "get_instance_overrides":
+    case "reset_instance_overrides":
+    case "detach_instance":
+      return isObj(first)
+        ? (first as Record<string, unknown>)
+        : { nodeId: first, ...(isObj(second) ? (second as object) : {}) };
     case "create":
     case "create_overlay": {
       // create(spec) — but also tolerate the natural two-arg shape
@@ -1544,7 +1649,7 @@ async function runBatch(
 }
 
 /** Ops that can put a node straight onto the page, where it must keep clear. */
-const PLACED_OPS = new Set<string>(["create", "instantiate", "clone"]);
+const PLACED_OPS = new Set<string>(["create", "instantiate", "clone", "create_variants", "find_or_create_component"]);
 
 function withPlaceGroup(op: AnyOperation, params: Record<string, unknown>, group: string): Record<string, unknown> {
   if (!PLACED_OPS.has(op) || !isObj(params) || params.placeGroup !== undefined) return params;

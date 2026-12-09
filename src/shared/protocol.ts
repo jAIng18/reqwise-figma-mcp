@@ -44,6 +44,13 @@ export const READ_OPERATIONS = [
   // Every model the page holds, so the tools can ask whether the diagrams on
   // it agree with each other — a question no single-diagram checker can put.
   "get_page_model",
+  // Components: look one up by name/key; read what an instance overrides.
+  "find_component",
+  "get_instance_overrides",
+  // Quality audits. responsive_audit resizes a throwaway copy and removes it.
+  "a11y_audit",
+  "responsive_audit",
+  "audit_design_system",
 ] as const;
 
 /** Write operations executed by the plugin. */
@@ -92,6 +99,23 @@ export const WRITE_OPERATIONS = [
   "create_sitemap",
   // Re-route a drawn diagram's arrows from where its boxes are now.
   "reflow_diagram",
+  // Components and their instances.
+  "find_or_create_component",
+  "instantiate",
+  "componentize",
+  "create_variants",
+  "arrange_component_set",
+  "set_component_description",
+  "add_component_property",
+  "edit_component_property",
+  "delete_component_property",
+  "set_instance_properties",
+  "set_instance_overrides",
+  "reset_instance_overrides",
+  "expose_nested_instance",
+  "detach_instance",
+  // Bind raw values to the variables / styles that have exactly those values.
+  "apply_design_system",
 ] as const;
 
 export type ReadOperation = (typeof READ_OPERATIONS)[number];
@@ -273,6 +297,14 @@ export const OP_TIMEOUTS: Partial<Record<Operation, number>> = {
   get_design_context: 60_000,
   get_components: 60_000,
   get_component: 60_000,
+  a11y_audit: 60_000,
+  responsive_audit: 90_000,
+  audit_design_system: 60_000,
+  apply_design_system: 90_000,
+  // Name/key lookups load every page first.
+  find_component: 60_000,
+  find_or_create_component: 60_000,
+  instantiate: 60_000,
   // Library import is a network round-trip to the published library.
   get_library_component: 60_000,
   get_design_system_kit: 60_000,

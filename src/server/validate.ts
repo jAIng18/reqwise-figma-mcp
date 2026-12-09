@@ -73,6 +73,19 @@ const needsNodeId: Record<string, true> = {
   set_effects: true,
   set_reactions: true,
   set_text_style: true,
+  get_instance_overrides: true,
+  componentize: true,
+  arrange_component_set: true,
+  set_component_description: true,
+  add_component_property: true,
+  edit_component_property: true,
+  delete_component_property: true,
+  set_instance_properties: true,
+  reset_instance_overrides: true,
+  expose_nested_instance: true,
+  detach_instance: true,
+  responsive_audit: true,
+  apply_design_system: true,
 };
 
 /** Per-op refinements layered on top of the base params object. */
@@ -403,6 +416,136 @@ const OP_SCHEMAS: Partial<Record<Operation, z.ZodTypeAny>> = {
     .passthrough(),
   // Deep read of the current selection in one call.
   read_selection: params,
+
+  // ---- Components and instances. Coarse shape only: which component / which
+  // property is resolved in the plugin, which answers with the candidates. ----
+  find_component: z
+    .object({
+      name: z.string().trim().min(1).optional(),
+      query: z.string().trim().min(1).optional(),
+      key: z.string().trim().min(1).optional(),
+      exact: z.boolean().optional(),
+      limit: z.number().int().positive().max(500).optional(),
+    })
+    .passthrough()
+    .refine((p) => p.name || p.query || p.key, {
+      message: "find_component requires name (or query) or key.",
+    }),
+  get_instance_overrides: z.object({ nodeId }).passthrough(),
+  find_or_create_component: z
+    .object({ name: z.string().trim().min(1, "name is required") })
+    .passthrough(),
+  instantiate: z
+    .object({
+      componentId: nodeId.optional(),
+      key: z.string().trim().min(1).optional(),
+      name: z.string().trim().min(1).optional(),
+      componentName: z.string().trim().min(1).optional(),
+      properties: z.record(z.unknown()).optional(),
+      props: z.record(z.unknown()).optional(),
+    })
+    .passthrough()
+    .refine((p) => p.componentId || p.key || p.name || p.componentName, {
+      message: "instantiate requires componentId, key or name.",
+    }),
+  componentize: z.object({ nodeId }).passthrough(),
+  create_variants: z
+    .object({
+      nodeId: nodeId.optional(),
+      componentIds: z.array(nodeId).min(1).optional(),
+      variants: z.array(z.record(z.unknown())).min(1).optional(),
+    })
+    .passthrough()
+    .refine((p) => p.componentIds || (p.nodeId && p.variants), {
+      message: "create_variants requires componentIds, or nodeId with variants.",
+    }),
+  arrange_component_set: z
+    .object({
+      nodeId,
+      columns: z.number().int().positive().optional(),
+      gap: z.number().min(0).optional(),
+      padding: z.number().min(0).optional(),
+    })
+    .passthrough(),
+  set_component_description: z
+    .object({ nodeId, description: z.string().optional() })
+    .passthrough(),
+  add_component_property: z
+    .object({
+      nodeId,
+      name: z.string().trim().min(1, "name is required"),
+      type: z
+        .string()
+        .transform((s) => s.toUpperCase())
+        .pipe(z.enum(["BOOLEAN", "TEXT", "INSTANCE_SWAP", "VARIANT"])),
+    })
+    .passthrough(),
+  edit_component_property: z
+    .object({ nodeId, property: z.string().trim().min(1, "property is required") })
+    .passthrough(),
+  delete_component_property: z
+    .object({ nodeId, property: z.string().trim().min(1, "property is required") })
+    .passthrough(),
+  set_instance_properties: z
+    .object({ nodeId, properties: z.record(z.unknown()) })
+    .passthrough(),
+  set_instance_overrides: z
+    .object({
+      nodeId: nodeId.optional(),
+      targetIds: z.array(nodeId).min(1).optional(),
+      sourceId: nodeId.optional(),
+      overrides: z.record(z.unknown()).optional(),
+    })
+    .passthrough()
+    .refine((p) => p.nodeId || p.targetIds, {
+      message: "set_instance_overrides requires nodeId or targetIds (the instances to change).",
+    })
+    .refine((p) => p.sourceId || p.overrides, {
+      message: "set_instance_overrides requires sourceId or overrides (what to copy).",
+    }),
+  reset_instance_overrides: z.object({ nodeId }).passthrough(),
+  expose_nested_instance: z.object({ nodeId, exposed: z.boolean().optional() }).passthrough(),
+  detach_instance: z.object({ nodeId }).passthrough(),
+
+  // ---- Quality audits. ----
+  a11y_audit: z
+    .object({
+      nodeId: nodeId.optional(),
+      level: z
+        .string()
+        .transform((s) => s.toUpperCase())
+        .pipe(z.enum(["AA", "AAA"]))
+        .optional(),
+      minTouchTarget: z.number().positive().optional(),
+      minFontSize: z.number().positive().optional(),
+      maxNodes: z.number().int().positive().optional(),
+      maxFindings: z.number().int().positive().optional(),
+    })
+    .passthrough(),
+  responsive_audit: z
+    .object({
+      nodeId,
+      widths: z.array(z.number().positive().max(10_000)).min(1).max(8).optional(),
+      width: z.number().positive().max(10_000).optional(),
+      keep: z.boolean().optional(),
+    })
+    .passthrough(),
+  audit_design_system: z
+    .object({
+      nodeId: nodeId.optional(),
+      onlyFixable: z.boolean().optional(),
+      maxNodes: z.number().int().positive().optional(),
+      maxFindings: z.number().int().positive().optional(),
+    })
+    .passthrough(),
+  apply_design_system: z
+    .object({
+      nodeId,
+      dryRun: z.boolean().optional(),
+      pickFirst: z.boolean().optional(),
+      rules: z.array(z.enum(["raw-color", "raw-number", "text-without-style"])).min(1).optional(),
+    })
+    .passthrough(),
 };
 
 export interface ValidatedOp {

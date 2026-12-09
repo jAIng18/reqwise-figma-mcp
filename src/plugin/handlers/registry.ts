@@ -71,6 +71,27 @@ import { pauseLive, resumeLive } from "../diagram-live.js";
 import { endDrawing } from "../diagram-apply.js";
 import { deletePage, deleteStyle, deleteUnusedStyles } from "./cleanup.js";
 
+import {
+  findComponent,
+  getInstanceOverrides,
+  findOrCreateComponent,
+  instantiate,
+  componentize,
+  createVariants,
+  arrangeComponentSet,
+  setComponentDescription,
+  addComponentProperty,
+  editComponentProperty,
+  deleteComponentProperty,
+  setInstanceProperties,
+  setInstanceOverrides,
+  resetInstanceOverrides,
+  exposeNestedInstance,
+  detachInstance,
+} from "./components.js";
+
+import { a11yAudit, responsiveAudit, auditDesignSystem, applyDesignSystem } from "./quality-audit.js";
+
 export type Handler = (ctx: HandlerContext) => Promise<unknown>;
 
 /**
@@ -130,6 +151,11 @@ export const HANDLERS: Record<Operation, Handler> = {
   get_diagram_spec: getDiagramSpec,
   get_page_model: getPageModel,
   read_selection: readSelection,
+  find_component: findComponent,
+  get_instance_overrides: getInstanceOverrides,
+  a11y_audit: a11yAudit,
+  responsive_audit: responsiveAudit,
+  audit_design_system: auditDesignSystem,
   // writes
   create: create,
   modify: modify,
@@ -176,6 +202,22 @@ export const HANDLERS: Record<Operation, Handler> = {
   create_state: whileDrawing(createState),
   create_sitemap: whileDrawing(createSitemap),
   reflow_diagram: whileDrawing(reflowDiagram),
+  // components and instances
+  find_or_create_component: findOrCreateComponent,
+  instantiate: instantiate,
+  componentize: componentize,
+  create_variants: createVariants,
+  arrange_component_set: arrangeComponentSet,
+  set_component_description: setComponentDescription,
+  add_component_property: addComponentProperty,
+  edit_component_property: editComponentProperty,
+  delete_component_property: deleteComponentProperty,
+  set_instance_properties: setInstanceProperties,
+  set_instance_overrides: setInstanceOverrides,
+  reset_instance_overrides: resetInstanceOverrides,
+  expose_nested_instance: exposeNestedInstance,
+  detach_instance: detachInstance,
+  apply_design_system: applyDesignSystem,
 };
 
 /** Compile-time-ish safety net: every declared op has a handler. */

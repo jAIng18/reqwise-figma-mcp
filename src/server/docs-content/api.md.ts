@@ -55,6 +55,52 @@ A malformed color THROWS — it is never silently replaced.
   shared library by key; returns the same rich shape as get_component
   (props + variants + anatomy = reconstruction spec). Instantiate the result
   via its id.
+- \`findComponent(name | {name, query, key, exact, limit})\` → local components
+  by name (exact, then case-insensitive, then substring). A set is ONE entry.
+- \`findOrCreateComponent(name, createSpec)\` → reuse the component with that
+  exact name, else create a COMPONENT from the spec. \`{id, created}\`.
+  Idempotent — call it instead of create({type:"COMPONENT"}) on every run.
+- \`instantiate(idOrName | {componentId, key, name}, {parentId, insertAt, x, y,
+  properties})\` → an instance. A component SET gives its default variant;
+  \`properties\` picks the variant. Duplicate names throw with candidate ids.
+- \`setInstanceProperties(instanceId, {name: value})\` (alias \`setProperties\`)
+  — names work WITHOUT the "#12:3" suffix; variants are applied first; all
+  names are resolved before anything is written, so a typo changes nothing.
+- \`componentize(nodeId, {name?, description?})\` — frame → component in
+  place. The id CHANGES; use the returned id.
+- \`createVariants(componentId, [{State:"Default"}, {State:"Hover"}])\` — the
+  component becomes the first variant, clones become the rest, combined into a
+  set (pass a SET id to add variants to it). \`createVariants([idA, idB],
+  {name})\` combines existing components. Laid out as a grid; re-run the grid
+  with \`arrangeComponentSet(setId, {columns?, gap?, padding?})\`.
+- \`addComponentProperty(componentId, {name, type, defaultValue, bindTo?})\` —
+  type BOOLEAN | TEXT | INSTANCE_SWAP | VARIANT. \`bindTo\` = layer id(s) the
+  property drives (BOOLEAN→visible, TEXT→characters, INSTANCE_SWAP→nested
+  instance). Returns \`{key}\`. \`editComponentProperty(componentId, name,
+  {newName?, defaultValue?})\`, \`deleteComponentProperty(componentId, name)\`.
+- \`setComponentDescription(componentId, text | {description, link})\`.
+- \`getInstanceOverrides(instanceId)\` → what the instance changed;
+  \`setInstanceOverrides(targetIdOrIds, sourceInstanceId | thatSummary)\` makes
+  other instances match it. \`resetInstanceOverrides(instanceId)\`,
+  \`exposeNestedInstance(nestedInstanceId, exposed = true)\`,
+  \`detachInstance(instanceId)\` → the resulting frame (new id).
+
+## Quality audits
+Findings come back as data: \`{rule, severity, id, name, message, ...}\` plus
+\`summary.byRule\`. Run them after layout_audit, on one screen at a time.
+- \`a11yAudit(nodeId?, {level?: "AA"|"AAA", minTouchTarget?, minFontSize?})\` —
+  \`contrast\` (WCAG ratio vs the real background, opacity counted),
+  \`touch-target\` (< 44px), \`unnamed-control\` (no text + default layer
+  name), \`small-text\` (< 12px). \`passed\` = no errors.
+- \`responsiveAudit(screenId, [375, 768, 1280])\` — resizes a throwaway COPY to
+  each width; reports \`overflow\` and \`does-not-stretch\` against the
+  ORIGINAL layer ids. \`{keep: true}\` leaves the copies beside the screen.
+- \`auditDesignSystem(nodeId?, {onlyFixable?})\` — \`raw-color\`,
+  \`raw-number\`, \`text-without-style\`; \`fixable\` + \`suggestion\` when a
+  local variable/text style has EXACTLY that value.
+- \`applyDesignSystem(nodeId, {dryRun?, pickFirst?, rules?})\` — binds the
+  exact matches (no visual change). Ambiguous values are skipped and listed
+  unless \`pickFirst: true\`.
 
 ## Tokens & variables
 - \`setupTokens(tokensJson)\` — DTCG-ish {colors, numbers, strings} → Variables,

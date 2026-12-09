@@ -35,9 +35,9 @@ It exists because the current generation of Figma MCPs make agents responsible f
 | Prototype reactions | ✅ | ✅ |
 | Delete pages and styles, sweep unused styles | ✅ | ✅ |
 | Read an existing design system; export design-kit.md | ✅ | ✅ |
-| Components — find, create, variants, instances | — | ✅ |
-| Component properties — booleans, nested instances, edit/delete | — | ✅ |
-| Design-system compliance audit and auto-binding | — | ✅ |
+| Components — find, create, variants, instances | ✅ | ✅ |
+| Component properties — booleans, nested instances, edit/delete | ✅ | ✅ |
+| Design-system compliance audit and auto-binding | ✅ | ✅ |
 | **BA diagrams** | | |
 | Userflow | ✅ | ✅ |
 | Activity diagram with swimlanes | ✅ | ✅ |
@@ -62,8 +62,8 @@ It exists because the current generation of Figma MCPs make agents responsible f
 | Templates drawn with *your* components and tokens, not pasted stock art | — | ✅ |
 | Start a design system from a template — palette and visual style preconfigured | — | ✅ |
 | **Quality and presentation** | | |
-| Accessibility audit — contrast, touch targets, unnamed controls | — | ✅ |
-| Responsive audit — stretch a screen, compare mobile and desktop | — | ✅ |
+| Accessibility audit — contrast, touch targets, unnamed controls | ✅ | ✅ |
+| Responsive audit — stretch a screen, compare mobile and desktop | ✅ | ✅ |
 | Self-playing prototype demos | — | ✅ |
 | Record a demo to video | — | ✅ |
 | **Claude skills** | | |
@@ -72,6 +72,8 @@ It exists because the current generation of Figma MCPs make agents responsible f
 <!-- features:end -->
 
 **[Get Pro →](https://ai4ba.com/figma-mcp)** — this table is generated from the feature list both editions ship from, so it is current with every release.
+
+> **This fork:** the component rows, the design-system compliance row and the two audit rows are ✅ for Free here because this copy carries its own implementation of them (`src/plugin/handlers/components.ts` and `quality-audit.ts`, written against the public Figma Plugin API). It is independent of Reqwise Figma MCP Pro and may behave differently from it; the image above still shows the upstream split.
 
 ## Why this one
 

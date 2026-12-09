@@ -106,12 +106,17 @@ Returns rich diagnostics — never a bare boolean:
 | `get_components` | — (optional `detail`, `depth`, `includeAnatomy`) | Local components / component sets. Default keeps a compact `id/name/type/key` shape; `detail:"design"` includes properties, variants and text layers. Add `includeAnatomy:true` for bounded subtree anatomy. |
 | `get_component` | `componentId` or `nodeId` or `key` | Rich single-component read: component property definitions, variants, text layers, slots, usage hints and anatomy by default. |
 | `get_library_component` | `key` | Import a component from a **published shared library** by key and read it richly — the serialization doubles as a reconstruction spec. The import races an internal timeout, with a hint pointing at library publish/permission issues. |
+| `find_component` | `name` (or `query`) or `key`; optional `exact`, `limit` | Look a local component up by name. Exact name wins, then case-insensitive, then substring (`exact: true` turns the substring tier off). A component set is returned as one entry — never its variants one by one. Returns `{ count, total, matchedBy, components: [{ id, name, type, key, pageName, variantCount?, defaultVariantId?, properties? }] }`. |
+| `get_instance_overrides` | `nodeId` (an INSTANCE) | What the instance changed relative to its main component: `{ sourceInstanceId, mainComponentId, componentProperties, overriddenNodeIds, overrides: [{ id, fields }], exposedInstanceIds }`. The result is what `setInstanceOverrides` takes to make other instances match. |
 | `get_design_system_kit` | — (same evidence/depth limits as `generate_design_md`) | Structured JSON source: file/pages, rich styles/variables, local and external components, usage, screen summaries, observed patterns and extraction coverage. |
 | `screenshot` | optional `nodeId`, `scale` | PNG returned as a real MCP **image block** the model can see (not a base64 text dump), so it counts as image tokens, not thousands of text tokens. `scale` defaults to `0.6` — tuned for cheap verification renders, not pixel-perfect export. |
 | `export_node` | `nodeId` | Export as PNG/SVG/JPG/PDF (format passed in params). |
 | `get_fonts` | families list | Availability check for a list of font families — use before assuming a font will render. |
 | `export_tokens` | — (optional `format`, `collection`, `mode`) | Export Figma Variables as design tokens: `format: "dtcg"` (default) \| `"css"` \| `"tailwind"`. The write-side twin is `import_tokens` (two-way tokens). |
 | `layout_audit` | `nodeId` | **The structured verify tool** — see below. |
+| `a11y_audit` | — (optional `nodeId`, `level`, `minTouchTarget`, `minFontSize`) | **Accessibility audit** — see [below](#quality-audits). Contrast against WCAG `AA` (default) or `AAA`, touch targets under 44px, controls with no text and a default layer name, text under 12px. Without `nodeId` it audits the selection, else the page. |
+| `responsive_audit` | `nodeId` (a screen frame); optional `widths`, `keep` | **Responsive audit** — resizes a throwaway copy of the screen to each width (default `[375, 768, 1280]`) and reports layers that overflow or do not stretch. The copies are removed unless `keep: true`. |
+| `audit_design_system` | — (optional `nodeId`, `onlyFixable`) | **Design-system compliance** — raw colors, radii, spacing and unstyled text, each marked `fixable` when a local variable / text style has exactly that value. |
 | `design_fingerprint` | — | A hash of the file's design system, for checking whether a cached `design-kit.md` is still valid: compare it to the `<!-- dsfp:… -->` in the file. |
 | `get_diagram_spec` | `nodeId` (a diagram `frameId`) | **The model a drawn diagram was made from**, read back off its frame — so a finding can be fixed with a [`patch`](#editing-a-diagram-instead-of-re-drawing-it) instead of the whole spec sent again. Returns `{ nodeId, kind, title, spec }`. Errors if the frame was not drawn by `figma_diagram`, or predates the model being stored. |
 | `get_page_model` | — (optional `pageId`, `scope`) | **Every model the page holds**, so the tools can ask whether the diagrams agree with each other — see [Do the diagrams agree?](#do-the-diagrams-agree--optionscrosscheck). `scope: "file"` spans every page (opt-in: it must `loadAllPagesAsync`, which is slow on a big file). Each entry is `{ nodeId, kind, title, spec }`; a frame drawn before models were stored comes back flagged `stale`/`unreadable` rather than being omitted. |
@@ -205,6 +210,56 @@ const card = await figma.create({
   type: "FRAME", name: "Card", parentId: state.rootId,
   width: 320, height: 200, layoutMode: "VERTICAL",
 });
+```
+
+#### Components & instances
+
+| Method | Signature | Notes |
+|---|---|---|
+| `findComponent` | `findComponent(name \| { name, query, key, exact, limit })` | Same as the `find_component` read op. |
+| `findOrCreateComponent` | `findOrCreateComponent(name, createSpec)` | Reuses the local component with that exact name; otherwise creates a COMPONENT from the rest of the spec (any `create` field, `children` included). Returns `{ id, created }`. Idempotent — safe to call on every run. |
+| `instantiate` | `instantiate(idOrName \| { componentId, key, name }, { parentId, insertAt, x, y, name, properties })` | Places an instance. A component **set** instantiates its default variant, then `properties` picks the variant. `key` resolves locally first, then imports from an enabled published library. Two components with the same name throw with the candidate ids rather than picking one. If a property name is wrong, nothing is left on the canvas. Returns `{ id, mainComponentId, applied, node }`. |
+| `setInstanceProperties` | `setInstanceProperties(instanceId, { name: value })` (alias `setProperties`) | Property names work **without** the `#12:3` suffix and case-insensitively. Variant properties are applied first, in their own step, because switching a variant resets the others. `"true"`/`"false"` are coerced for BOOLEAN, numbers for TEXT. All names are resolved before anything is written. |
+| `componentize` | `componentize(nodeId, { name?, description? })` | Turns a frame/group/shape into a component in place. The id changes — use the returned `id`. An instance must be detached first. |
+| `createVariants` | `createVariants(componentId, [{ State: "Default" }, { State: "Hover" }])` or `createVariants([idA, idB], { name })` | First form: the component becomes the first variant and is cloned for each of the others, then they are combined into a set. With a component **set** as the first argument, the variants are added to it (an existing one is skipped with a warning). Second form: combines existing standalone components. The set is laid out as a grid unless `arrange: false`. |
+| `arrangeComponentSet` | `arrangeComponentSet(setId, { columns?, gap?, padding? })` | Lays the variants out as a grid (default: a square-ish grid, 24px gap and padding) and sizes the set around them. A set that already uses auto layout keeps its children where they are and only gets the spacing. |
+| `setComponentDescription` | `setComponentDescription(componentId, "text" \| { description, link })` | The description and documentation link shown in the Assets panel. |
+| `addComponentProperty` | `addComponentProperty(componentId, { name, type, defaultValue, bindTo? })` | `type`: `BOOLEAN` \| `TEXT` \| `INSTANCE_SWAP` \| `VARIANT` (sets only). `bindTo` is a layer id (or ids) the property drives: a BOOLEAN binds `visible`, a TEXT binds `characters`, an INSTANCE_SWAP binds the nested instance. Given a variant, the property is added to its set. Returns `{ key }` — the full name including the `#` suffix. |
+| `editComponentProperty` | `editComponentProperty(componentId, "Label", { newName?, defaultValue?, preferredValues? })` | Returns the new key (renaming changes it). |
+| `deleteComponentProperty` | `deleteComponentProperty(componentId, "Label")` | |
+| `getInstanceOverrides` | `getInstanceOverrides(instanceId)` | Same as the read op. |
+| `setInstanceOverrides` | `setInstanceOverrides(targetIdOrIds, sourceInstanceId \| overridesSummary)` | Makes the targets match a source instance: swaps to the same main component, copies component properties, and — while the source is still on the canvas — copies layer-level `visible`, `opacity`, `fills`, `strokes` and text. Per-target result; one failing target does not stop the rest. |
+| `resetInstanceOverrides` | `resetInstanceOverrides(instanceId)` | Back to the main component. |
+| `exposeNestedInstance` | `exposeNestedInstance(nestedInstanceId, exposed = true)` | Surfaces a nested instance's properties on the parent component's instances. |
+| `detachInstance` | `detachInstance(instanceId)` | Returns the resulting frame (new id). |
+
+```js
+const btn = await figma.findOrCreateComponent("Button", {
+  layoutMode: "HORIZONTAL", padding: 12, fill: "#2563eb", cornerRadius: 8,
+  children: [{ type: "TEXT", name: "Label", characters: "Button", fill: "#ffffff" }],
+});
+const set = await figma.createVariants(btn.id, [{ State: "Default" }, { State: "Hover" }]);
+const label = (await figma.searchNodes({ query: "Label", nodeId: set.id })).nodes[0];
+await figma.addComponentProperty(set.id, { name: "Label", type: "TEXT", defaultValue: "Button", bindTo: label.id });
+await figma.instantiate(set.id, { parentId: state.screenId, properties: { State: "Hover", Label: "Save" } });
+```
+
+#### Quality audits
+
+All three audits return findings as data — `{ rule, severity, id, name, message, ... }` — plus a `summary` with counts per rule. They are bounded (`maxNodes`, default 5000; `maxFindings`, default 200) and say `truncated: true` rather than time out.
+
+| Method | Signature | What it reports |
+|---|---|---|
+| `a11yAudit` | `a11yAudit(nodeId?, { level?, minTouchTarget?, minFontSize? })` | `contrast` (error): text below the WCAG ratio for its size — 4.5:1 body / 3:1 large at `AA`, 7:1 / 4.5:1 at `AAA` — measured against the nearest opaque background, with the opacity of the text and its ancestors counted. `touch-target` (warning): a control smaller than `minTouchTarget` (44) in either direction. `unnamed-control` (error): a control with no text inside whose layer still has a default name ("Frame 12"). `small-text` (warning): below `minFontSize` (12). A *control* is anything with a prototype reaction, or a frame/instance whose name says so (button, link, tab, toggle, input, …). `passed` is true when there are no errors. Text over a gradient or image is counted in `summary.textNotMeasured`, not guessed. |
+| `responsiveAudit` | `responsiveAudit(screenId, [375, 768, 1280])` or `(screenId, { widths, keep })` | Per width: `overflow` (error) — the outermost layer that sticks out of the screen sideways, and by how much; `does-not-stretch` (warning) — a layer that spanned the screen but kept its width when the screen grew, with the property to set. Finding ids are the **original** layers, so they can be fixed directly. |
+| `auditDesignSystem` | `auditDesignSystem(nodeId?, { onlyFixable? })` | `raw-color`, `raw-number` (corner radii, auto-layout gap and padding), `text-without-style`. `fixable: true` + `suggestion` when the file has an exact match; `alternatives` when several tokens share the value. Variable scopes are respected (a stroke-only color is not offered for a fill) and aliases are followed. Instances are not entered — fix those in the component. `summary.compliance` is the share of nodes with no raw value. |
+| `applyDesignSystem` | `applyDesignSystem(nodeId, { dryRun?, pickFirst?, rules? })` | **Write.** Binds every raw value that has an **exact** match — so nothing changes visually; a bound paint keeps its opacity. Values with several matching tokens are skipped and listed under `ambiguous` unless `pickFirst: true`. `dryRun: true` reports what would change. `nodeId` is required: the scope of a rewrite is never implied. |
+
+```js
+const audit = await figma.auditDesignSystem(state.screenId);
+if (audit.summary.fixable > 0) await figma.applyDesignSystem(state.screenId);
+const a11y = await figma.a11yAudit(state.screenId);
+for (const f of a11y.findings.filter((f) => f.rule === "contrast")) console.log(f.name, f.ratio, "needs", f.required);
 ```
 
 #### Design-system extraction
@@ -304,7 +359,7 @@ The "bridge is localhost-only" guarantee is about the Figma WebSocket connection
 
 #### Reads (also usable from `figma_write` code)
 
-`getNodeById(id)` / `getNode(id)`, `getNodes(ids)`, `getChildren(id)`, `getSelection()`, `readSelection({ detail, depth })`, `getDocumentInfo()`, `getDesignContext({ detail })`, `searchNodes({ query })`, `scanTextNodes()`, `scanNodesByTypes({ types })`, `getStyles()`, `getVariables()`, `getComponents()`, `getComponent({ componentId })`, `getLibraryComponent(key)`, `getDesignSystemKit()`, `generateDesignMd()`, `exportTokens({ format })`, `getFonts(families)`, `screenshot({ nodeId, scale })`, `exportNode({ nodeId, format })`, `layoutAudit(nodeId)`, `listChannels()`.
+`getNodeById(id)` / `getNode(id)`, `getNodes(ids)`, `getChildren(id)`, `getSelection()`, `readSelection({ detail, depth })`, `getDocumentInfo()`, `getDesignContext({ detail })`, `searchNodes({ query })`, `scanTextNodes()`, `scanNodesByTypes({ types })`, `getStyles()`, `getVariables()`, `getComponents()`, `getComponent({ componentId })`, `getLibraryComponent(key)`, `findComponent(name)`, `getInstanceOverrides(instanceId)`, `getDesignSystemKit()`, `generateDesignMd()`, `exportTokens({ format })`, `getFonts(families)`, `screenshot({ nodeId, scale })`, `exportNode({ nodeId, format })`, `layoutAudit(nodeId)`, `a11yAudit(nodeId?)`, `responsiveAudit(nodeId, widths?)`, `auditDesignSystem(nodeId?)`, `listChannels()`.
 
 These mirror the `figma_read` operations one-to-one, so you can read and write in the same `figma_write` call without a separate round-trip through `figma_read`.
 
